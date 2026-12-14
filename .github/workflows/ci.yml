@@ -11,3 +11,30 @@ jobs:
       - run: python src/gen_data.py artifacts/orders.parquet && python src/validate.py artifacts/orders.parquet
       - run: cd src && python train.py ../artifacts/orders.parquet ../artifacts/model_v1
       - run: python -m pytest -q tests
+
+  deliver:
+    name: Package checked source
+    needs: [test]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Archive the exact revision and record its checksum
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          git archive --format=tar.gz --prefix=ecomm-ml-platform/ -o "$RUNNER_TEMP/release/ecomm-ml-platform.tar.gz" "$GITHUB_SHA"
+          cd "$RUNNER_TEMP/release"
+          sha256sum ecomm-ml-platform.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ecomm-ml-platform-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
